@@ -1,0 +1,66 @@
+Add an AI Tips panel to the open dashboard HTML file. Follow these three steps exactly.
+
+STEP 1: Add before </head>
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600&display=swap">
+
+STEP 2: Add this div in the right-side panel area of the layout:
+
+<div style="width:320px;height:500px;background:white;border:1px solid #ddd;border-radius:8px;display:flex;flex-direction:column;box-shadow:0 2px 8px rgba(0,0,0,0.1);font-family:'adobe-clean','Source Sans 3','Source Sans Pro',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+  <div id="tips-header" style="padding:14px 16px;border-bottom:1px solid #eee;font-size:14px;font-weight:600;letter-spacing:0.02em;color:#222222;user-select:none;border-radius:8px 8px 0 0;">AI Tips</div>
+  <div id="tips-body" style="flex:1;overflow-y:auto;padding:6px 0;font-size:14px;line-height:1.5;color:#222222;">
+    <div style="color:#999;font-size:12px;padding:10px 14px;">Loading…</div>
+  </div>
+  <div id="tips-footer" style="padding:6px 14px;border-top:1px solid #eee;font-size:11px;color:#6E6E6E;letter-spacing:0.06em;text-transform:uppercase;border-radius:0 0 8px 8px;"></div>
+</div>
+
+STEP 3: Add before </body>
+
+<script>
+(function() {
+  const ENDPOINT = 'https://script.google.com/macros/s/AKfycbxuG1AZBLfPWvTDvnPnPv7gP-yCG9bjx5sJiT7P-ZzImV_9ZVgSBK4rXhTHkariqyiFEA/exec';
+  const POLL_MS = 90000;
+  let readSet = new Set(JSON.parse(localStorage.getItem('tips_readSet') || '[]'));
+  function escapeHtml(t) { const d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
+  function linkify(t) {
+    return escapeHtml(t).replace(/(https?:\/\/[^\s<>"]+)/g,'<a href="$1" target="_blank" style="color:#1a73e8;text-decoration:none;">$1</a>');
+  }
+  function renderItems(items) {
+    document.getElementById('tips-body').innerHTML = items.map(item => {
+      const isNew = !readSet.has(item.timestamp);
+      const ts = new Date(item.timestamp);
+      const isToday = ts.toDateString() === new Date().toDateString();
+      const timeStr = isToday
+        ? ts.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
+        : ts.toLocaleDateString([],{month:'short',day:'numeric'});
+      return '<div data-ts="'+item.timestamp+'" style="padding:10px 12px 10px 10px;border-left:'+(isNew?'10px solid rgba(26,180,140,0.55)':'10px solid transparent')+';border-bottom:1px solid #f3f3f3;cursor:pointer;"><div>'+linkify(item.text)+'</div><div style="font-size:11px;color:#6E6E6E;margin-top:4px;letter-spacing:0.06em;text-transform:uppercase;">'+timeStr+'</div></div>';
+    }).join('');
+  }
+  window.processTips = function(data) {
+    if (!data || !data.items) return;
+    renderItems(data.items);
+    const updated = new Date(data.updated_at);
+    const isToday = updated.toDateString() === new Date().toDateString();
+    document.getElementById('tips-footer').textContent = isToday
+      ? 'Updated ' + updated.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
+      : 'Updated ' + updated.toLocaleDateString([],{month:'short',day:'numeric'});
+  };
+  document.getElementById('tips-body').addEventListener('click', e => {
+    const div = e.target.closest('[data-ts]');
+    if (!div) return;
+    readSet.add(div.dataset.ts);
+    localStorage.setItem('tips_readSet', JSON.stringify([...readSet]));
+    div.style.borderLeft = '10px solid transparent';
+  });
+  function fetchTips() {
+    const s = document.createElement('script');
+    s.src = ENDPOINT + '?callback=processTips';
+    const t = setTimeout(() => document.body.contains(s) && document.body.removeChild(s), 8000);
+    s.onload = () => { clearTimeout(t); document.body.contains(s) && document.body.removeChild(s); };
+    s.onerror = () => { clearTimeout(t); document.body.contains(s) && document.body.removeChild(s); };
+    document.body.appendChild(s);
+  }
+  fetchTips();
+  setInterval(fetchTips, POLL_MS);
+})();
+</script>
